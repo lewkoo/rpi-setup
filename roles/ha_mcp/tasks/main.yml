@@ -1,0 +1,26 @@
+---
+- name: Deploy Home Assistant MCP server when token is configured
+  community.docker.docker_container:
+    name: ha-mcp
+    image: ghcr.io/homeassistant-ai/ha-mcp:latest
+    state: started
+    restart_policy: unless-stopped
+    network_mode: host
+    command: ha-mcp-web
+    env:
+      HOMEASSISTANT_URL: "{{ HA_MCP_HOMEASSISTANT_URL | default('http://127.0.0.1:8123') }}"
+      HOMEASSISTANT_TOKEN: "{{ HA_MCP_HOMEASSISTANT_TOKEN | default('') }}"
+      MCP_PORT: "{{ HA_MCP_PORT | default('8099') }}"
+      BACKUP_HINT: "{{ HA_MCP_BACKUP_HINT | default('normal') }}"
+      HAMCP_ENABLE_FILESYSTEM_TOOLS: "{{ HA_MCP_ENABLE_FILESYSTEM_TOOLS | default('false') }}"
+      ENABLE_YAML_CONFIG_EDITING: "{{ HA_MCP_ENABLE_YAML_CONFIG_EDITING | default('false') }}"
+  when:
+    - HA_MCP_ENABLED | default(false) | bool
+    - HA_MCP_HOMEASSISTANT_TOKEN | default('') | length > 0
+    - HA_MCP_HOMEASSISTANT_TOKEN != 'change-me'
+
+- name: Stop Home Assistant MCP server when disabled or token is missing
+  community.docker.docker_container:
+    name: ha-mcp
+    state: absent
+  when: not (HA_MCP_ENABLED | default(false) | bool) or HA_MCP_HOMEASSISTANT_TOKEN | default('') | length == 0 or HA_MCP_HOMEASSISTANT_TOKEN == 'change-me'

@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Home Assistant energy archive health check daily
+
+[Timer]
+OnCalendar=*-*-* 06:10:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Home Assistant energy archive health
+After=network-online.target docker.service
+Wants=network-online.target
+OnFailure=telegram-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/check_ha_energy_health.py
+User=root
+Group=root

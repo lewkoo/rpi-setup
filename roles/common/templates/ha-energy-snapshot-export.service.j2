@@ -1,0 +1,10 @@
+[Unit]
+Description=Export Home Assistant energy snapshot to CSV
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/export_ha_energy_snapshot.py
+User=root
+Group=root

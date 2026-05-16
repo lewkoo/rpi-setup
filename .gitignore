@@ -1,1 +1,7 @@
-.env
+roles/common/files/.env
+roles/common/files/.env.*
+!roles/common/files/.env.example
+!roles/common/files/.env.1password.tpl
+roles/common/files/__pycache__/
+roles/restic/files/__pycache__/
+*.pyc

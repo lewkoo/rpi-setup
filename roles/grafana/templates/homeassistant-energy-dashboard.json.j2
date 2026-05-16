@@ -1,0 +1,217 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "panels": [
+    {
+      "datasource": {
+        "type": "influxdb",
+        "uid": "homeassistant-energy-influxdb"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisLabel": "kWh",
+            "drawStyle": "bars",
+            "fillOpacity": 85,
+            "lineWidth": 1,
+            "showPoints": "never",
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            }
+          },
+          "unit": "kwatth"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "legend": {
+          "calcs": ["sum"],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "11.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "homeassistant-energy-influxdb"
+          },
+          "query": "from(bucket: \"{{ INFLUXDB_BUCKET }}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"ha_energy_statistics\")\n  |> filter(fn: (r) => r._field == \"sum_kwh\")\n  |> filter(fn: (r) => r.metric == \"production\" or r.metric == \"grid_import\" or r.metric == \"grid_export\" or r.metric == \"ev_charge\")\n  |> aggregateWindow(every: 1w, fn: last, createEmpty: false)\n  |> difference(nonNegative: true)\n  |> keep(columns: [\"_time\", \"_value\", \"metric\"])",
+          "refId": "A"
+        }
+      ],
+      "title": "Weekly Energy Totals",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "influxdb",
+        "uid": "homeassistant-energy-influxdb"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisLabel": "kWh",
+            "drawStyle": "line",
+            "fillOpacity": 20,
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "showPoints": "never",
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            }
+          },
+          "unit": "kwatth"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 10
+      },
+      "id": 2,
+      "options": {
+        "legend": {
+          "calcs": ["sum"],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "11.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "homeassistant-energy-influxdb"
+          },
+          "query": "from(bucket: \"{{ INFLUXDB_BUCKET }}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"ha_energy_statistics\")\n  |> filter(fn: (r) => r._field == \"sum_kwh\")\n  |> filter(fn: (r) => r.metric == \"production\" or r.metric == \"grid_import\" or r.metric == \"grid_export\" or r.metric == \"ev_charge\")\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)\n  |> difference(nonNegative: true)\n  |> keep(columns: [\"_time\", \"_value\", \"metric\"])",
+          "refId": "A"
+        }
+      ],
+      "title": "Selected Range Energy Deltas",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "influxdb",
+        "uid": "homeassistant-energy-influxdb"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "kwatth"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 20
+      },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.0.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "influxdb",
+            "uid": "homeassistant-energy-influxdb"
+          },
+          "query": "from(bucket: \"{{ INFLUXDB_BUCKET }}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"ha_energy_statistics\")\n  |> filter(fn: (r) => r._field == \"sum_kwh\")\n  |> filter(fn: (r) => r.metric == \"production\" or r.metric == \"grid_import\" or r.metric == \"grid_export\" or r.metric == \"ev_charge\")\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)\n  |> difference(nonNegative: true)\n  |> group(columns: [\"metric\"])\n  |> sum()\n  |> keep(columns: [\"_value\", \"metric\"])",
+          "refId": "A"
+        }
+      ],
+      "title": "Totals In Selected Range",
+      "type": "stat"
+    }
+  ],
+  "refresh": "1h",
+  "schemaVersion": 39,
+  "tags": ["home-assistant", "energy", "archive"],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-12w",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": false,
+    "refresh_intervals": ["5m", "15m", "1h", "6h", "1d"],
+    "time_options": ["7d", "30d", "12w", "6M", "1y"]
+  },
+  "timezone": "browser",
+  "title": "Home Assistant Energy Archive",
+  "uid": "homeassistant-energy-archive",
+  "version": 2,
+  "weekStart": "monday"
+}

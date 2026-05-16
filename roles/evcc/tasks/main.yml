@@ -1,0 +1,23 @@
+---
+- name: Create evcc data directory
+  ansible.builtin.file:
+    path: /home/pi/evcc
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy evcc for EV solar charging setup
+  community.docker.docker_container:
+    name: evcc
+    image: evcc/evcc:latest
+    state: started
+    restart_policy: unless-stopped
+    env:
+      EVCC_DATABASE_DSN: /root/.evcc/evcc.db
+      TZ: Europe/Kyiv
+    ports:
+      - "7070:7070"
+    volumes:
+      - /home/pi/evcc:/root/.evcc
+      - /etc/localtime:/etc/localtime:ro

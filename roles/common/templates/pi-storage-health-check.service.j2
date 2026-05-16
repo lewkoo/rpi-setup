@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Pi storage and backup health
+After=network-online.target docker.service
+Wants=network-online.target
+OnFailure=telegram-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/check_pi_storage_health.py
+User=root
+Group=root

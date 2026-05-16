@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up Solonka Pi to Jarvis with Restic
+After=network-online.target tailscaled.service
+Wants=network-online.target
+OnFailure=telegram-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/run_restic_backup.py
+User=root
+Group=root

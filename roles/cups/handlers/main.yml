@@ -1,0 +1,10 @@
+---
+- name: restart cups
+  systemd:
+    name: cups
+    state: restarted
+
+- name: restart avahi
+  systemd:
+    name: avahi-daemon
+    state: restarted

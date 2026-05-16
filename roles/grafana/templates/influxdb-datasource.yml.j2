@@ -1,0 +1,15 @@
+apiVersion: 1
+
+datasources:
+  - name: HomeAssistant Energy InfluxDB
+    uid: homeassistant-energy-influxdb
+    type: influxdb
+    access: proxy
+    url: http://127.0.0.1:8086
+    isDefault: true
+    jsonData:
+      version: Flux
+      organization: "{{ INFLUXDB_ORG }}"
+      defaultBucket: "{{ INFLUXDB_BUCKET }}"
+    secureJsonData:
+      token: "{{ INFLUXDB_ADMIN_TOKEN }}"

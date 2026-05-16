@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Solonka Pi Restic backup to Jarvis daily
+
+[Timer]
+OnCalendar=*-*-* 03:20:00
+RandomizedDelaySec=20m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

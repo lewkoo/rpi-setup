@@ -6,18 +6,22 @@
     mode: "0755"
 
 - name: Install cloudflared deb package
-  ansible.builtin.command: dpkg -i /tmp/cloudflared.deb
-  register: dpkg_result
-  failed_when: false
-
-- name: Install missing dependencies if required
   ansible.builtin.apt:
-    update_cache: yes
-    upgrade: no
     state: present
-  when: dpkg_result.rc != 0
+    deb: /tmp/cloudflared.deb
+
+- name: Check whether the cloudflared service is already installed
+  ansible.builtin.stat:
+    path: /etc/systemd/system/cloudflared.service
+  register: cloudflared_service
 
 - name: Configure Cloudflare Tunnel
-  ansible.builtin.command: >
-    cloudflared service uninstall
-    cloudflared service install "{{ CLOUDFLARE_TUNNEL_TOKEN }}"
+  ansible.builtin.command:
+    cmd: 'cloudflared service install "{{ CLOUDFLARE_TUNNEL_TOKEN }}"'
+  when: not cloudflared_service.stat.exists
+
+- name: Ensure cloudflared is started and enabled
+  ansible.builtin.systemd:
+    name: cloudflared
+    state: started
+    enabled: true

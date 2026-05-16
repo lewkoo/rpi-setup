@@ -1,0 +1,11 @@
+[Unit]
+Description=Verify Home Assistant restore artifacts
+After=network-online.target docker.service
+Wants=network-online.target
+OnFailure=telegram-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/verify_ha_restore_artifacts.py
+User=root
+Group=root

@@ -1,0 +1,11 @@
+[Unit]
+Description=Prune unused Docker data
+After=docker.service
+Requires=docker.service
+OnFailure=telegram-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/docker_maintenance.py
+User=root
+Group=root

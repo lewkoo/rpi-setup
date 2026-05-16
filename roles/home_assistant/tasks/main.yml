@@ -1,11 +1,22 @@
 ---
+- name: Install HA MCP Tools custom component
+  ansible.builtin.copy:
+    src: custom_components/ha_mcp_tools
+    dest: /home/pi/homeassistant/custom_components/
+    owner: root
+    group: root
+    mode: preserve
+  notify: restart home assistant
+
 - name: Deploy Home Assistant
   docker_container:
-    name: homeassistant
+    name: home-assistant
     image: ghcr.io/home-assistant/home-assistant:stable
     state: started
     restart_policy: always
     network_mode: host
+    dns_servers:
+      - 100.100.100.100
     volumes:
       - /home/pi/homeassistant:/config
     privileged: true

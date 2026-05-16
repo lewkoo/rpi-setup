@@ -3,3 +3,51 @@
   apt:
     name: restic
     state: present
+
+- name: Install Restic backup runner
+  ansible.builtin.copy:
+    src: run_restic_backup.py
+    dest: /usr/local/bin/run_restic_backup.py
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install SSH config for Jarvis Restic repository
+  ansible.builtin.template:
+    src: ssh-config-restic-jarvis.conf.j2
+    dest: /etc/ssh/ssh_config.d/99-restic-jarvis.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install Jarvis Restic backup service
+  ansible.builtin.template:
+    src: restic-backup-jarvis.service.j2
+    dest: /etc/systemd/system/restic-backup-jarvis.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: reload systemd
+
+- name: Install Jarvis Restic backup timer
+  ansible.builtin.template:
+    src: restic-backup-jarvis.timer.j2
+    dest: /etc/systemd/system/restic-backup-jarvis.timer
+    owner: root
+    group: root
+    mode: "0644"
+  notify: reload systemd
+
+- name: Enable and start Jarvis Restic backup timer
+  ansible.builtin.systemd:
+    name: restic-backup-jarvis.timer
+    enabled: true
+    state: started
+  when: RESTIC_BACKUP_ENABLED | default(false) | bool
+
+- name: Disable Jarvis Restic backup timer until SSH access is authorized
+  ansible.builtin.systemd:
+    name: restic-backup-jarvis.timer
+    enabled: false
+    state: stopped
+  when: not (RESTIC_BACKUP_ENABLED | default(false) | bool)

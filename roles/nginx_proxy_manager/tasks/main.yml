@@ -6,12 +6,12 @@
     state: started
     restart_policy: always
     ports:
-      - "8080:80"
-      - "81:81"
-      - "4343:443"
+      - "1880:80"
+      - "7818:81"
+      - "18443:443"
     volumes:
       - npm_data:/data
       - npm_letsencrypt:/etc/letsencrypt
     env:
-      ADMIN_EMAIL: "{{ NPM_ADMIN_EMAIL }}"
-      ADMIN_PASSWORD: "{{ NPM_ADMIN_PASSWORD }}"
+      INITIAL_ADMIN_EMAIL: "{{ NPM_ADMIN_EMAIL }}"
+      INITIAL_ADMIN_PASSWORD: "{{ NPM_ADMIN_PASSWORD }}"

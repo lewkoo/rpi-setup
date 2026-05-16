@@ -1,0 +1,60 @@
+---
+- name: Inspect existing InfluxDB container environment
+  ansible.builtin.command:
+    argv:
+      - docker
+      - inspect
+      - influxdb
+      - --format
+      - "{% raw %}{{json .Config.Env}}{% endraw %}"
+  register: influxdb_env
+  changed_when: false
+  failed_when: false
+
+- name: Remove legacy InfluxDB container with broken init env
+  ansible.builtin.command:
+    cmd: docker rm -f influxdb
+  when:
+    - influxdb_env.rc == 0
+    - "'DOCKER_INFLUXDB_INIT_MODE=setup' in influxdb_env.stdout"
+
+- name: Deploy InfluxDB
+  docker_container:
+    name: influxdb
+    image: influxdb:2
+    state: started
+    restart_policy: always
+    ports:
+      - "8086:8086"
+    volumes:
+      - influxdb2_data:/var/lib/influxdb2
+      - influxdb2_config:/etc/influxdb2
+
+- name: Wait for InfluxDB API to listen
+  ansible.builtin.wait_for:
+    host: "127.0.0.1"
+    port: 8086
+    delay: 2
+    timeout: 60
+
+- name: Check whether InfluxDB is already initialized
+  ansible.builtin.command:
+    cmd: >
+      docker exec influxdb influx bucket list
+      --org {{ INFLUXDB_ORG }}
+      --token {{ INFLUXDB_ADMIN_TOKEN }}
+  register: influx_bucket_list
+  changed_when: false
+  failed_when: false
+
+- name: Initialize InfluxDB on first run
+  ansible.builtin.command:
+    cmd: >
+      docker exec influxdb influx setup
+      --username {{ INFLUXDB_ADMIN_USERNAME }}
+      --password {{ INFLUXDB_ADMIN_PASSWORD }}
+      --org {{ INFLUXDB_ORG }}
+      --bucket {{ INFLUXDB_BUCKET }}
+      --token {{ INFLUXDB_ADMIN_TOKEN }}
+      --force
+  when: influx_bucket_list.rc != 0

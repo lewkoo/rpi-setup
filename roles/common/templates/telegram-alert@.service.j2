@@ -1,0 +1,8 @@
+[Unit]
+Description=Send Telegram alert for %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/send_telegram_alert.py "Service failed on {host}: %i"
+User=root
+Group=root

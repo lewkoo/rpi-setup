@@ -20,5 +20,31 @@
     name: tailscale
     state: present
 
-- name: Start and authenticate Tailscale
-  command: "tailscale up --authkey={{ TAILSCALE_AUTH_KEY }}"
+- name: Ensure tailscaled service is started and enabled
+  ansible.builtin.systemd:
+    name: tailscaled
+    state: started
+    enabled: true
+
+- name: Check Tailscale status
+  ansible.builtin.command: tailscale status --json
+  register: tailscale_status
+  changed_when: false
+
+- name: Start and authenticate Tailscale when not already connected
+  ansible.builtin.command: "tailscale up --hostname \"solonka-pi\" --accept-dns --accept-routes --authkey={{ TAILSCALE_AUTH_KEY }}"
+  when: "'\"BackendState\": \"Running\"' not in tailscale_status.stdout"
+
+- name: Read Tailscale IPv4 address
+  ansible.builtin.command: tailscale ip -4
+  register: tailscale_ipv4_result
+  changed_when: false
+  failed_when: tailscale_ipv4_result.rc != 0 or tailscale_ipv4_result.stdout_lines | length == 0
+
+- name: Set Tailscale IPv4 fact
+  ansible.builtin.set_fact:
+    tailscale_ipv4: "{{ tailscale_ipv4_result.stdout_lines[0] }}"
+
+- name: Set Tailscale MagicDNS fact
+  ansible.builtin.set_fact:
+    tailscale_magicdns_name: "solonka-pi"

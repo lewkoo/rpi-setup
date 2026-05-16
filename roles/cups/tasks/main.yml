@@ -1,0 +1,249 @@
+---
+- name: Check if CUPS is already installed
+  command: cupsd -t
+  register: cups_check
+  changed_when: false
+  failed_when: false
+  check_mode: no
+
+- name: Set fact for CUPS installation needed
+  set_fact:
+    cups_install_needed: "{{ cups_check.rc != 0 }}"
+
+- name: Update package cache
+  apt:
+    update_cache: yes
+    cache_valid_time: 3600
+  when: cups_install_needed
+
+- name: Install CUPS and required packages
+  apt:
+    name:
+      - cups
+      - cups-client
+      - cups-bsd
+      - cups-filters
+      - foomatic-db-compressed-ppds
+      - printer-driver-all
+      - openprinting-ppds
+      - hpijs-ppds
+      - hp-ppd
+      - hplip
+      - avahi-daemon
+      - avahi-discover
+      - libnss-mdns
+      - airprint-generate
+    state: present
+  when: cups_install_needed
+
+- name: Install Canon specific drivers (if available via apt)
+  apt:
+    name:
+      - printer-driver-gutenprint
+      - printer-driver-c2esp
+      - printer-driver-foo2zjs
+    state: present
+  when: cups_install_needed
+
+- name: Add pi user to lpadmin group
+  user:
+    name: pi
+    groups: lpadmin
+    append: yes
+
+- name: Configure CUPS to allow network access
+  lineinfile:
+    path: /etc/cups/cupsd.conf
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+    backup: yes
+  loop:
+    - { regexp: '^Port ', line: 'Port 631' }
+    - { regexp: '^Listen (/run|/var/run)/cups/cups.sock', line: 'Listen /run/cups/cups.sock' }
+  notify: restart cups
+
+- name: Remove duplicate legacy CUPS listener lines
+  lineinfile:
+    path: /etc/cups/cupsd.conf
+    regexp: "{{ item }}"
+    state: absent
+    backup: yes
+  loop:
+    - '^Listen (localhost|0\.0\.0\.0|[0-9.]+):631'
+    - '^Listen /var/run/cups/cups.sock'
+  notify: restart cups
+
+- name: Allow CUPS access through Tailscale MagicDNS names
+  lineinfile:
+    path: /etc/cups/cupsd.conf
+    regexp: '^ServerAlias '
+    line: 'ServerAlias solonka-pi solonka-pi.tail2815f5.ts.net'
+    insertafter: '^WebInterface '
+    backup: yes
+  notify: restart cups
+
+- name: Remove unsafe global CUPS access rule
+  lineinfile:
+    path: /etc/cups/cupsd.conf
+    regexp: '^\s*Allow all\s*$'
+    state: absent
+    backup: yes
+  notify: restart cups
+
+- name: Configure CUPS location access
+  blockinfile:
+    path: /etc/cups/cupsd.conf
+    insertafter: '<Location />'
+    block: |
+      # Allow access from local network only.
+      Order allow,deny
+      Allow localhost
+      Allow 192.168.*.*
+      Allow 10.*.*.*
+      Allow 172.16.*.*
+      Allow 172.17.*.*
+      Allow 172.18.*.*
+      Allow 172.19.*.*
+      Allow 172.2?.*.*
+      Allow 172.30.*.*
+      Allow 172.31.*.*
+    marker: "# {mark} ANSIBLE MANAGED BLOCK - Local network access"
+  notify: restart cups
+
+- name: Configure CUPS admin location access
+  blockinfile:
+    path: /etc/cups/cupsd.conf
+    insertafter: '<Location /admin>'
+    block: |
+      # Allow admin access from local network only.
+      Order allow,deny
+      Allow localhost
+      Allow 192.168.*.*
+      Allow 10.*.*.*
+      Allow 172.16.*.*
+      Allow 172.17.*.*
+      Allow 172.18.*.*
+      Allow 172.19.*.*
+      Allow 172.2?.*.*
+      Allow 172.30.*.*
+      Allow 172.31.*.*
+    marker: "# {mark} ANSIBLE MANAGED BLOCK - Admin network access"
+  notify: restart cups
+
+- name: Start and enable CUPS service
+  systemd:
+    name: cups
+    state: started
+    enabled: yes
+
+- name: Stop and disable CUPS printer discovery service
+  systemd:
+    name: cups-browsed
+    state: stopped
+    enabled: no
+  failed_when: false
+
+- name: Wait for CUPS to be ready
+  wait_for:
+    port: 631
+    host: localhost
+    delay: 2
+    timeout: 30
+
+- name: Check if Canon MF4410 printer is connected via USB
+  shell: lsusb | grep -i "04a9:2737\|Canon.*MF4410"
+  register: canon_usb_check
+  changed_when: false
+  failed_when: false
+
+- name: Fail if Canon MF4410 printer is not connected
+  fail:
+    msg: "Canon MF4410 printer not detected via USB. Please ensure it's connected and powered on."
+  when: canon_usb_check.rc != 0
+
+- name: Check if Canon MF4410 printer is already configured
+  shell: lpstat -p | grep -i "canon\|mf4410\|mf4400"
+  register: printer_exists
+  changed_when: false
+  failed_when: false
+
+- name: Add Canon MF4410 printer to CUPS
+  shell: |
+    # First try to detect the printer automatically
+    USB_URI=$(lpinfo -v | grep -i "canon\|mf4410" | grep usb | head -1 | awk '{print $2}')
+    if [ -z "$USB_URI" ]; then
+      # Fallback to manual USB URI construction
+      USB_URI="usb://Canon/MF4410?serial=000000000"
+    fi
+
+    # Add the printer with a generic PostScript driver first
+    lpadmin -p Canon-MF4400-Series \
+      -E \
+      -v "$USB_URI" \
+      -m lsb/usr/cupsfilters/Generic-PostScript_Printer-PostScript.ppd \
+      -L "Canon MF4410 USB Printer" \
+      -D "Canon imageCLASS MF4410"
+
+    # Set default options
+    lpoptions -p Canon-MF4400-Series -o media=A4
+    lpoptions -p Canon-MF4400-Series -o sides=one-sided
+  when: printer_exists.rc != 0
+  register: printer_add_result
+
+- name: Enable and start the Canon MF4410 printer
+  shell: |
+    cupsenable Canon-MF4400-Series
+    cupsaccept Canon-MF4400-Series
+  when: printer_exists.rc != 0 or printer_add_result is changed
+
+- name: Set Canon MF4410 as default printer
+  shell: lpoptions -d Canon-MF4400-Series
+  when: printer_exists.rc != 0 or printer_add_result is changed
+
+- name: Start and enable Avahi daemon for AirPrint
+  systemd:
+    name: avahi-daemon
+    state: started
+    enabled: yes
+
+- name: Configure Avahi to publish AirPrint only on the primary LAN interface
+  blockinfile:
+    path: /etc/avahi/avahi-daemon.conf
+    insertafter: '\[server\]'
+    block: |
+      # Publish AirPrint only on the physical LAN interface.
+      allow-interfaces={{ ansible_default_ipv4.interface }}
+    marker: "# {mark} ANSIBLE MANAGED BLOCK - LAN interface only"
+  notify: restart avahi
+
+- name: Create AirPrint service directory
+  file:
+    path: /etc/avahi/services
+    state: directory
+    mode: '0755'
+
+- name: Generate AirPrint service file for Canon MF4410
+  template:
+    src: airprint-canon-mf4410.service.j2
+    dest: /etc/avahi/services/AirPrint-Canon-MF4400-Series.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify: restart avahi
+
+- name: Display printer status
+  shell: lpstat -p Canon-MF4400-Series -l
+  register: printer_status
+  changed_when: false
+  failed_when: false
+
+- name: Show printer configuration results
+  debug:
+    msg: |
+      Canon MF4410 Printer Setup Complete!
+
+      Printer Status: {{ printer_status.stdout if printer_status.rc == 0 else 'Unable to get printer status - printer may still be initializing' }}
+
+      Access CUPS Web Interface: http://{{ ansible_default_ipv4.address }}:631
+
+      The printer should now be discoverable via AirPrint on your network.

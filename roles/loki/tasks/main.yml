@@ -1,0 +1,66 @@
+---
+- name: Create Loki configuration and data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /home/pi/loki/config
+    - /home/pi/loki/data
+    - /home/pi/alloy
+
+- name: Set Loki data directory ownership for container user
+  ansible.builtin.file:
+    path: /home/pi/loki/data
+    state: directory
+    owner: "10001"
+    group: "10001"
+    mode: "0755"
+
+- name: Install Loki configuration
+  ansible.builtin.template:
+    src: loki-config.yml.j2
+    dest: /home/pi/loki/config/loki-config.yml
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install Alloy Docker log pipeline
+  ansible.builtin.template:
+    src: alloy-config.alloy.j2
+    dest: /home/pi/alloy/config.alloy
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy Loki
+  community.docker.docker_container:
+    name: loki
+    image: grafana/loki:3.7.0
+    state: started
+    restart_policy: unless-stopped
+    command: -config.file=/etc/loki/loki-config.yml
+    ports:
+      - "3100:3100"
+    volumes:
+      - /home/pi/loki/config/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - /home/pi/loki/data:/loki
+
+- name: Deploy Grafana Alloy for Docker logs
+  community.docker.docker_container:
+    name: alloy
+    image: grafana/alloy:latest
+    state: started
+    restart_policy: unless-stopped
+    network_mode: host
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy
+    volumes:
+      - /home/pi/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy

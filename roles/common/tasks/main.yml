@@ -2,7 +2,82 @@
 - name: Update and upgrade system packages
   apt:
     update_cache: yes
-    upgrade: dist
+    upgrade: false
+
+- name: Install common health check tools
+  ansible.builtin.apt:
+    name:
+      - smartmontools
+      - unattended-upgrades
+      - apt-listchanges
+      - device-tree-compiler
+    state: present
+  become: yes
+
+- name: Download 1Password CLI package for ARM64
+  ansible.builtin.get_url:
+    url: https://downloads.1password.com/linux/debian/arm64/stable/1password-cli-arm64-latest.deb
+    dest: /tmp/1password-cli-arm64-latest.deb
+    mode: "0644"
+  become: yes
+  when: ansible_architecture == "aarch64"
+
+- name: Install 1Password CLI package for ARM64
+  ansible.builtin.apt:
+    deb: /tmp/1password-cli-arm64-latest.deb
+    state: present
+  become: yes
+  when: ansible_architecture == "aarch64"
+
+- name: Install 1Password secret rendering helper
+  ansible.builtin.copy:
+    src: render_secrets_from_1password.sh
+    dest: /usr/local/bin/render_secrets_from_1password.sh
+    owner: root
+    group: root
+    mode: "0755"
+  become: yes
+
+- name: Disable unused noisy local input and Bluetooth services
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  become: yes
+  failed_when: false
+  loop:
+    - triggerhappy.service
+    - bluetooth.service
+    - hciuart.service
+
+- name: Configure unattended security upgrades
+  ansible.builtin.template:
+    src: 20auto-upgrades.j2
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+  become: yes
+
+- name: Configure local unattended upgrade policy
+  ansible.builtin.template:
+    src: 50unattended-upgrades-local.j2
+    dest: /etc/apt/apt.conf.d/50unattended-upgrades-local
+    owner: root
+    group: root
+    mode: "0644"
+  become: yes
+
+# Check current locale configuration
+- name: Check current locale settings
+  command: localectl status
+  register: locale_status
+  changed_when: false
+  check_mode: no
+
+- name: Set locale needed fact
+  set_fact:
+    locale_setup_needed: "{{ 'LANG=en_US.UTF-8' not in locale_status.stdout }}"
 
 - name: Install locales package
   apt:
@@ -10,13 +85,241 @@
     state: present
     update_cache: yes
   become: yes
+  when: locale_setup_needed
 
 - name: Generate en_US.UTF-8 locale
   command: locale-gen en_US.UTF-8
   become: yes
   args:
     creates: /usr/lib/locale/en_US.utf8
+  when: locale_setup_needed
 
 - name: Update system locale to en_US.UTF-8
   command: update-locale LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8
+  become: yes
+  when: locale_setup_needed
+
+- name: Enable cgroup memory accounting for Docker/Beszel on Raspberry Pi
+  ansible.builtin.replace:
+    path: /boot/firmware/cmdline.txt
+    regexp: '^(?!.*cgroup_memory=1)(.*)$'
+    replace: '\1 cgroup_enable=cpuset cgroup_enable=memory cgroup_memory=1'
+  become: yes
+  when: ansible_architecture in ["aarch64", "armv7l", "armv6l"]
+
+- name: Install Raspberry Pi DTB cgroup memory patcher
+  ansible.builtin.copy:
+    src: patch_rpi_dtb_cgroup_memory.sh
+    dest: /usr/local/sbin/patch_rpi_dtb_cgroup_memory.sh
+    owner: root
+    group: root
+    mode: "0755"
+  become: yes
+
+- name: Remove Raspberry Pi firmware memory cgroup disable bootarg
+  ansible.builtin.command: /usr/local/sbin/patch_rpi_dtb_cgroup_memory.sh
+  become: yes
+  register: rpi_dtb_cgroup_patch
+  changed_when: "'removed cgroup_disable=memory' in rpi_dtb_cgroup_patch.stdout"
+  when: ansible_architecture in ["aarch64", "armv7l", "armv6l"]
+
+- name: Create journald override directory
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    mode: "0755"
+  become: yes
+
+- name: Limit persistent journald usage on the Pi
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/99-pi-limits.conf
+    content: |
+      [Journal]
+      SystemMaxUse=200M
+      RuntimeMaxUse=50M
+      SystemMaxFileSize=25M
+      MaxRetentionSec=14day
+    mode: "0644"
+  become: yes
+  notify: restart journald
+
+- name: Create Home Assistant energy snapshot backup directory
+  ansible.builtin.file:
+    path: /home/pi/homeassistant/backups/energy_snapshots
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: yes
+
+- name: Install Home Assistant energy snapshot exporter
+  ansible.builtin.copy:
+    src: export_ha_energy_snapshot.py
+    dest: /usr/local/bin/export_ha_energy_snapshot.py
+    owner: root
+    group: root
+    mode: "0755"
+  become: yes
+
+- name: Install Home Assistant energy history backfill tool
+  ansible.builtin.copy:
+    src: backfill_ha_energy_history.py
+    dest: /usr/local/bin/backfill_ha_energy_history.py
+    owner: root
+    group: root
+    mode: "0755"
+  become: yes
+
+- name: Install Home Assistant energy archive health checker
+  ansible.builtin.copy:
+    src: check_ha_energy_health.py
+    dest: /usr/local/bin/check_ha_energy_health.py
+    owner: root
+    group: root
+    mode: "0755"
+  become: yes
+
+- name: Install Pi storage health checker
+  ansible.builtin.copy:
+    src: check_pi_storage_health.py
+    dest: /usr/local/bin/check_pi_storage_health.py
+    owner: root
+    group: root
+    mode: "0755"
+  become: yes
+
+- name: Install Home Assistant restore artifact verifier
+  ansible.builtin.copy:
+    src: verify_ha_restore_artifacts.py
+    dest: /usr/local/bin/verify_ha_restore_artifacts.py
+    owner: root
+    group: root
+    mode: "0755"
+  become: yes
+
+- name: Install Telegram alert sender
+  ansible.builtin.copy:
+    src: send_telegram_alert.py
+    dest: /usr/local/bin/send_telegram_alert.py
+    owner: root
+    group: root
+    mode: "0755"
+  become: yes
+
+- name: Install Home Assistant energy snapshot export service
+  ansible.builtin.template:
+    src: ha-energy-snapshot-export.service.j2
+    dest: /etc/systemd/system/ha-energy-snapshot-export.service
+    owner: root
+    group: root
+    mode: "0644"
+  become: yes
+  notify: reload systemd
+
+- name: Install Telegram alert template service
+  ansible.builtin.template:
+    src: telegram-alert@.service.j2
+    dest: /etc/systemd/system/telegram-alert@.service
+    owner: root
+    group: root
+    mode: "0644"
+  become: yes
+  notify: reload systemd
+
+- name: Install Home Assistant energy snapshot export timer
+  ansible.builtin.template:
+    src: ha-energy-snapshot-export.timer.j2
+    dest: /etc/systemd/system/ha-energy-snapshot-export.timer
+    owner: root
+    group: root
+    mode: "0644"
+  become: yes
+  notify: reload systemd
+
+- name: Install Home Assistant energy archive health check service
+  ansible.builtin.template:
+    src: ha-energy-health-check.service.j2
+    dest: /etc/systemd/system/ha-energy-health-check.service
+    owner: root
+    group: root
+    mode: "0644"
+  become: yes
+  notify: reload systemd
+
+- name: Install Home Assistant energy archive health check timer
+  ansible.builtin.template:
+    src: ha-energy-health-check.timer.j2
+    dest: /etc/systemd/system/ha-energy-health-check.timer
+    owner: root
+    group: root
+    mode: "0644"
+  become: yes
+  notify: reload systemd
+
+- name: Install Pi storage health check service
+  ansible.builtin.template:
+    src: pi-storage-health-check.service.j2
+    dest: /etc/systemd/system/pi-storage-health-check.service
+    owner: root
+    group: root
+    mode: "0644"
+  become: yes
+  notify: reload systemd
+
+- name: Install Pi storage health check timer
+  ansible.builtin.template:
+    src: pi-storage-health-check.timer.j2
+    dest: /etc/systemd/system/pi-storage-health-check.timer
+    owner: root
+    group: root
+    mode: "0644"
+  become: yes
+  notify: reload systemd
+
+- name: Install Home Assistant restore artifact verify service
+  ansible.builtin.template:
+    src: ha-restore-artifact-verify.service.j2
+    dest: /etc/systemd/system/ha-restore-artifact-verify.service
+    owner: root
+    group: root
+    mode: "0644"
+  become: yes
+  notify: reload systemd
+
+- name: Install Home Assistant restore artifact verify timer
+  ansible.builtin.template:
+    src: ha-restore-artifact-verify.timer.j2
+    dest: /etc/systemd/system/ha-restore-artifact-verify.timer
+    owner: root
+    group: root
+    mode: "0644"
+  become: yes
+  notify: reload systemd
+
+- name: Enable and start Home Assistant energy snapshot export timer
+  ansible.builtin.systemd:
+    name: ha-energy-snapshot-export.timer
+    enabled: true
+    state: started
+  become: yes
+
+- name: Enable and start Home Assistant energy archive health check timer
+  ansible.builtin.systemd:
+    name: ha-energy-health-check.timer
+    enabled: true
+    state: started
+  become: yes
+
+- name: Enable and start Pi storage health check timer
+  ansible.builtin.systemd:
+    name: pi-storage-health-check.timer
+    enabled: true
+    state: started
+  become: yes
+
+- name: Enable and start Home Assistant restore artifact verify timer
+  ansible.builtin.systemd:
+    name: ha-restore-artifact-verify.timer
+    enabled: true
+    state: started
   become: yes

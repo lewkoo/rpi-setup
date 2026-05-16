@@ -7,14 +7,20 @@
   roles:
     - common
     - docker
-    - portainer
     - tailscale
+    - portainer
+    - influxdb
+    - loki
+    - grafana
+    - uptime_kuma
+    - beszel
+    - evcc
     - home_assistant
+    - ha_mcp
     - nginx_proxy_manager
     - homer
     - restic
     - cloudflare_tunnel
-    - pihole
-    - prometheus
-    - grafana
-    - uptime_kuma
+    - cups
+    # - pihole
+    # - prometheus

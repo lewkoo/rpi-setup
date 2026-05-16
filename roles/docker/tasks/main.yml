@@ -1,32 +1,68 @@
 ---
+- name: Check if Docker is already installed
+  command: docker --version
+  register: docker_check
+  changed_when: false
+  failed_when: false
+  check_mode: no
+
+- name: Check if Docker service is running
+  service:
+    name: docker
+    state: started
+  check_mode: yes
+  register: docker_service_status
+  failed_when: false
+  changed_when: false
+
+- name: Set fact for Docker installation needed
+  set_fact:
+    docker_install_needed: "{{ docker_check.rc != 0 or docker_service_status is failed }}"
+
 - name: Update apt cache
-  ansible.builtin.shell: sudo apt-get update
+  ansible.builtin.apt:
+    update_cache: yes
   become: yes
+  when: docker_install_needed
 
 - name: Install prerequisites (ca-certificates and curl)
-  ansible.builtin.shell: sudo apt-get install -y ca-certificates curl
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+    state: present
   become: yes
+  when: docker_install_needed
 
 - name: Create /etc/apt/keyrings directory
-  ansible.builtin.shell: sudo install -m 0755 -d /etc/apt/keyrings
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: '0755'
   become: yes
+  when: docker_install_needed
 
 - name: Download Docker's official GPG key
-  ansible.builtin.shell: sudo curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/debian/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: '0644'
   become: yes
+  when: docker_install_needed
 
 - name: Set read permissions on the Docker GPG key
-  ansible.builtin.shell: sudo chmod a+r /etc/apt/keyrings/docker.asc
+  ansible.builtin.file:
+    path: /etc/apt/keyrings/docker.asc
+    mode: 'a+r'
   become: yes
+  when: docker_install_needed
 
 - name: Add Docker APT repository
-  ansible.builtin.shell: |
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+  ansible.builtin.apt_repository:
+    repo: "deb [arch={{ ansible_architecture }} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian {{ ansible_distribution_release }} stable"
+    state: present
   become: yes
-
-- name: Update apt cache after adding Docker repository
-  ansible.builtin.shell: sudo apt-get update
-  become: yes
+  when: docker_install_needed
 
 - name: Install Docker packages
   apt:
@@ -38,49 +74,68 @@
       - docker-compose-plugin
     state: present
     update_cache: yes
+  when: docker_install_needed
 
 - name: Ensure Docker service is started and enabled
-  service:
+  ansible.builtin.service:
     name: docker
     state: started
     enabled: yes
 
-# Docker post-installation steps
 - name: Create /etc/docker directory if it does not exist
-  file:
+  ansible.builtin.file:
     path: /etc/docker
     state: directory
     mode: '0755'
 
 - name: Add custom Docker daemon configuration
-  copy:
+  ansible.builtin.copy:
     dest: /etc/docker/daemon.json
     content: |
       {
-          "log-driver": "json-file",
-          "log-opts": {
-              "max-size": "100m"
-          }
+        "log-driver": "json-file",
+        "log-opts": {
+          "max-size": "25m",
+          "max-file": "3"
+        }
       }
     mode: '0644'
-    
-- name: Restart Docker
-  service:
-    name: docker
-    state: restarted
+  notify: restart docker
 
 - name: Add current user to the docker group
-  user:
+  ansible.builtin.user:
     name: "{{ ansible_user_id }}"
     groups: docker
     append: yes
 
-- name: Reload group membership for current session (if needed)
-  command: newgrp docker
-  become: yes
-  ignore_errors: yes
+- name: Install Docker maintenance script
+  ansible.builtin.copy:
+    src: docker_maintenance.py
+    dest: /usr/local/bin/docker_maintenance.py
+    owner: root
+    group: root
+    mode: "0755"
 
-- name: Restart Docker
-  service:
-    name: docker
-    state: restarted
+- name: Install Docker maintenance service
+  ansible.builtin.template:
+    src: docker-maintenance.service.j2
+    dest: /etc/systemd/system/docker-maintenance.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: reload systemd
+
+- name: Install Docker maintenance timer
+  ansible.builtin.template:
+    src: docker-maintenance.timer.j2
+    dest: /etc/systemd/system/docker-maintenance.timer
+    owner: root
+    group: root
+    mode: "0644"
+  notify: reload systemd
+
+- name: Enable and start Docker maintenance timer
+  ansible.builtin.systemd:
+    name: docker-maintenance.timer
+    enabled: true
+    state: started

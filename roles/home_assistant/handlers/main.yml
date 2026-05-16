@@ -1,0 +1,6 @@
+---
+- name: restart home assistant
+  community.docker.docker_container:
+    name: home-assistant
+    state: started
+    restart: true

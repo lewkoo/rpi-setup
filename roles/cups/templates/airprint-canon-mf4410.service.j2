@@ -1,0 +1,18 @@
+<?xml version="1.0" standalone='no'?><!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name replace-wildcards="yes">Canon MF4410</name>
+  <service>
+    <type>_ipp._tcp</type>
+    <subtype>_universal._sub._ipp._tcp</subtype>
+    <port>631</port>
+    <txt-record>txtvers=1</txt-record>
+    <txt-record>qtotal=1</txt-record>
+    <txt-record>rp=printers/Canon-MF4400-Series</txt-record>
+    <txt-record>ty=Canon MF4410</txt-record>
+    <txt-record>adminurl=http://{{ ansible_default_ipv4.address }}:631/printers/Canon-MF4400-Series</txt-record>
+    <txt-record>note=Другий поверх</txt-record>
+    <txt-record>product=(Canon MF4410)</txt-record>
+    <txt-record>pdl=application/pdf,image/urf</txt-record>
+    <txt-record>URF=V1.4,SRGB24,W8,CP1,IS1,MT1-8-16-24-32</txt-record>
+  </service>
+</service-group>

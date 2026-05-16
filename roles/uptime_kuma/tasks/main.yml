@@ -1,10 +1,12 @@
 ---
 - name: Deploy Uptime Kuma
-  docker_container:
+  community.docker.docker_container:
     name: uptime-kuma
-    image: louislam/uptime-kuma
+    image: louislam/uptime-kuma:1
     state: started
     restart_policy: always
+    env:
+      UPTIME_KUMA_PORT: "3001"
     ports:
       - "3001:3001"
     volumes:
